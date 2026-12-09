@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CardScan</title>
+<meta name="description" content="Scan the front and back of a business card with your phone camera and save it straight to iPhone or Android contacts.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CardScan">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e4002b'/%3E%3Crect x='12' y='20' width='40' height='24' rx='3' fill='%23fff'/%3E%3Crect x='17' y='26' width='16' height='3' fill='%23111'/%3E%3Crect x='17' y='33' width='24' height='2' fill='%23111'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23e4002b'/%3E%3Crect x='12' y='20' width='40' height='24' rx='3' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, exact, a tool that gets out of the way.
+   IDEA: a railway timetable / card holder: two card slots, a ruled form, one red action.
+   PICTURE: the two card slots at true business-card ratio are the picture.
+   COLOUR and TYPE: white, black, signal red #e4002b, one grey; night #0e0e0e. Archivo wide 800 + Archivo.
+   LAYOUT: strict left edge, thick top rule, one column on phones, two above 900px. */
+:root{--bg:#fff;--ink:#111;--mute:#5c5c5c;--line:#d9d9d9;--soft:#f3f3f3;--red:#e4002b;--redink:#fff;--ok:#0a7a3d}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0e0e;--ink:#f2f2f2;--mute:#a3a3a3;--line:#333;--soft:#1a1a1a;--red:#ff2d4b;--ok:#3ccf7a}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px)}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:8px solid var(--ink);padding-top:22px;padding-bottom:10px}
+.top h1{font-size:clamp(34px,8vw,48px);line-height:1.02;font-weight:800;font-stretch:125%;margin:0;letter-spacing:-.01em}
+.top h1 span{color:var(--red)}
+.top p{margin:8px 0 0;color:var(--mute);max-width:60ch}
+.dev{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;font-size:14px}
+.dev select{border:1.5px solid var(--ink);background:var(--bg);border-radius:999px;padding:6px 12px;font-weight:600;min-height:36px}
+</style>
+<header class="wrap top">
+  <h1>Card<span>Scan</span></h1>
+  <p>Photograph both sides of a business card. The text is read on this phone, sorted into contact fields, and saved to your Contacts.</p>
+  <div class="dev"><label for="plat">Saving to</label>
+    <select id="plat"><option value="ios">iPhone / iPad Contacts</option><option value="android">Android Contacts</option><option value="other">A .vcf file (computer)</option></select>
+    <span id="detected" style="color:var(--mute)"></span>
+  </div>
+</header>
+
+<style>
+main.wrap{display:grid;gap:0 48px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main.wrap{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}#photoSec{grid-column:1;grid-row:1}#histSec{grid-column:1;grid-row:2}#form{grid-column:2;grid-row:1/span 2}}
+section{padding:22px 0 26px;border-top:2px solid var(--ink);margin-top:14px}
+h2{font-size:22px;font-weight:800;font-stretch:112%;margin:0 0 4px;line-height:1.15}
+.sub{margin:0 0 16px;color:var(--mute);font-size:15px}
+.slots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:420px){.slots{grid-template-columns:minmax(0,1fr)}}
+.card{position:relative;display:grid;place-items:center;aspect-ratio:1.75/1;border:2px dashed var(--mute);border-radius:10px;background:var(--soft);cursor:pointer;overflow:hidden;text-align:center;padding:10px}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none}
+.slot.has .card{border-style:solid;border-color:var(--ink)}
+.slot.has .card img{display:block}
+.slot.has .ph{visibility:hidden}
+.ph b{display:block;font-size:17px;font-weight:800;font-stretch:112%}
+.ph small{color:var(--mute);font-size:13px}
+.ph svg{width:34px;height:34px;margin-bottom:4px}
+.bar{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:14px;min-height:36px}
+.bar b{margin-right:auto}
+.bar button{border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;min-height:36px;padding:0 6px;cursor:pointer}
+.slot:not(.has) .bar button{display:none}
+.go{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:18px;min-height:56px;border:0;border-radius:10px;background:var(--red);color:var(--redink);font-size:18px;font-weight:800;font-stretch:112%;cursor:pointer}
+.go:disabled{opacity:.45;cursor:default}
+.ghost{background:none;border:1.5px solid var(--ink);color:var(--ink);border-radius:10px;min-height:48px;padding:0 16px;font-weight:600;cursor:pointer}
+.link{background:none;border:0;padding:8px 0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px}
+.prog{margin-top:14px;display:none}
+.prog.on{display:block}
+.track{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.fill{height:100%;width:0;background:var(--red);transition:width .25s}
+.prog p{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.tips{margin:18px 0 0;padding:0;list-style:none;font-size:14px;color:var(--mute);display:grid;gap:4px}
+.tips li::before{content:"";display:inline-block;width:6px;height:6px;background:var(--red);margin:0 8px 2px 0}
+</style>
+<main class="wrap">
+<section aria-labelledby="h-photo" id="photoSec">
+  <h2 id="h-photo">Photograph the card</h2>
+  <p class="sub">Front is required. Add the back if it has phone numbers, an address or other details.</p>
+  <div class="slots">
+    <div class="slot" data-i="0">
+      <label class="card" for="f0"><span class="ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg><b>Front</b><small>Tap to take or choose a photo</small></span><img alt="Front of the card"></label>
+      <input class="vh" type="file" id="f0" accept="image/*">
+      <div class="bar"><b>Front</b><button type="button" data-act="rot">Rotate</button><button type="button" data-act="del">Remove</button></div>
+    </div>
+    <div class="slot" data-i="1">
+      <label class="card" for="f1"><span class="ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg><b>Back</b><small>Optional</small></span><img alt="Back of the card"></label>
+      <input class="vh" type="file" id="f1" accept="image/*">
+      <div class="bar"><b>Back</b><button type="button" data-act="rot">Rotate</button><button type="button" data-act="del">Remove</button></div>
+    </div>
+  </div>
+  <button class="go" id="scan" type="button" disabled>Read the card</button>
+  <div class="prog" id="prog" aria-live="polite"><div class="track"><div class="fill" id="fill"></div></div><p id="pmsg">Starting…</p></div>
+  <button class="link" id="manual" type="button">Type the details instead</button>
+  <ul class="tips">
+    <li>Lay the card flat on a dark surface, fill the frame, avoid glare.</li>
+    <li>The first scan downloads the text reader (a few MB). Later scans are faster.</li>
+    <li>Photos stay on this phone. Nothing is uploaded.</li>
+  </ul>
+</section>
+
+
+
+<style>
+#form[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.f{display:flex;flex-direction:column;gap:4px;grid-column:span 4}
+.f.h2{grid-column:span 2}.f.q1{grid-column:span 1}.f.q3{grid-column:span 3}
+@media(max-width:520px){.f.h2,.f.q1,.f.q3{grid-column:span 4}.f.pair{grid-column:span 2}}
+.f>label,.lbl{font-size:14px;font-weight:600}
+.f input,.f select,.f textarea,.row select,.row input{width:100%;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
+.f input:focus,.f textarea:focus,.row input:focus,.row select:focus{border-color:var(--ink);outline:none}
+textarea{resize:vertical}
+.guess{font-weight:400;color:var(--red);font-size:13px}
+.group{grid-column:span 4;border-top:1px solid var(--line);padding-top:12px}
+.row{display:grid;grid-template-columns:118px minmax(0,1fr) 44px;gap:8px;margin-top:8px}
+.row.one{grid-template-columns:minmax(0,1fr) 44px}
+.x{border:0;background:var(--soft);border-radius:8px;font-size:22px;line-height:1;cursor:pointer;min-height:46px}
+.chk{display:flex;gap:10px;align-items:flex-start;grid-column:span 4;font-size:15px}
+.chk input{width:22px;height:22px;margin-top:1px;accent-color:var(--red)}
+.save{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:8px;border-top:1px solid var(--line)}
+.save .go{margin-top:0}
+.help{font-size:14px;color:var(--mute);margin:10px 0 0}
+.msg{font-size:15px;margin:8px 0 0;font-weight:600}.msg:empty{display:none}
+.msg.ok{color:var(--ok)}.msg.err{color:var(--red)}
+details{grid-column:span 4;border:1px solid var(--line);border-radius:8px;padding:0 12px}
+summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-weight:600}
+details textarea{width:100%;min-height:120px;font:14px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--soft);margin-bottom:8px}
+</style>
+<section aria-labelledby="h-form" id="form" hidden>
+  <h2 id="h-form">Check the details</h2>
+  <p class="sub">The reader is good but not perfect. Fix anything it got wrong, then save.</p>
+  <form class="grid" id="cf" autocomplete="off" novalidate>
+    <div class="f q1 pair"><label for="prefix">Prefix</label><input id="prefix" placeholder="Dr."></div>
+    <div class="f q3 pair"><label for="first">First name <span class="guess" id="gName"></span></label><input id="first" autocapitalize="words"></div>
+    <div class="f h2"><label for="middle">Middle name</label><input id="middle" autocapitalize="words"></div>
+    <div class="f h2"><label for="last">Last name</label><input id="last" autocapitalize="words"></div>
+    <div class="f h2"><label for="company">Company <span class="guess" id="gComp"></span></label><input id="company"></div>
+    <div class="f h2"><label for="title">Job title</label><input id="title"></div>
+    <div class="group"><span class="lbl">Phone numbers</span><div id="phones"></div><button class="link" type="button" data-add="phones">+ Add phone</button></div>
+    <div class="group"><span class="lbl">Email</span><div id="emails"></div><button class="link" type="button" data-add="emails">+ Add email</button></div>
+    <div class="group"><span class="lbl">Website</span><div id="websites"></div><button class="link" type="button" data-add="websites">+ Add website</button></div>
+    <div class="f group"><label for="street">Street address</label><textarea id="street" rows="2"></textarea></div>
+    <div class="f h2"><label for="city">City</label><input id="city"></div>
+    <div class="f h2"><label for="region">State</label><input id="region"></div>
+    <div class="f h2"><label for="postal">PIN / ZIP</label><input id="postal" inputmode="numeric"></div>
+    <div class="f h2"><label for="country">Country</label><input id="country"></div>
+    <div class="f"><label for="notes">Notes</label><textarea id="notes" rows="3" placeholder="Other text from the card lands here"></textarea></div>
+    <label class="chk"><input type="checkbox" id="usePhoto"> Use the front of the card as the contact photo</label>
+    <details id="rawBox"><summary>Text read from the card</summary>
+      <label class="lbl" for="rawF">Front</label><textarea id="rawF"></textarea>
+      <label class="lbl" for="rawB">Back</label><textarea id="rawB"></textarea>
+      <button class="ghost" type="button" id="reparse" style="margin-bottom:12px">Fill the fields again from this text</button>
+    </details>
+  </form>
+  <div class="save">
+    <button class="go" type="button" id="save">Save to Contacts</button>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  </div>
+  <div>
+    <div class="row2"><button class="ghost" type="button" id="share" hidden>Share contact…</button><button class="ghost" type="button" id="copy">Copy as text</button><button class="ghost" type="button" id="next">Scan next card</button></div>
+    <p class="help" id="help"></p>
+  </div>
+</section>
+<style>
+.hist{list-style:none;margin:0;padding:0}
+.hist li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
+.hist button.open{flex:1;text-align:left;background:none;border:0;padding:8px 0;cursor:pointer;min-height:48px}
+.hist .n{display:block;font-weight:700}
+.hist .c{display:block;font-size:14px;color:var(--mute)}
+.hist time{font-size:13px;color:var(--mute);white-space:nowrap}
+.row2{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.empty{color:var(--mute);font-size:15px;margin:0}
+</style>
+<section aria-labelledby="h-hist" id="histSec">
+  <h2 id="h-hist">Recently saved</h2>
+  <p class="sub">Kept on this phone only. Tap one to open it again.</p>
+  <ul class="hist" id="hist"></ul>
+  <p class="empty" id="histEmpty">Cards you save will be listed here.</p>
+  <div class="row2" id="histBtns" hidden><button class="ghost" type="button" id="exportAll">Save all to Contacts</button><button class="link" type="button" id="clearAll">Clear list</button></div>
+</section>
+</main>
+
+<style>
+footer{border-top:8px solid var(--ink);margin-top:30px;padding-top:16px;padding-bottom:28px;font-size:13px;color:var(--mute)}
+</style>
+<footer class="wrap">Text reading by Tesseract.js, running in your browser. Works in Safari and Chrome on iPhone and Android. If saving does nothing, open this page in Safari (iPhone) or Chrome (Android) rather than inside another app.</footer>
+
+<script>
+/* Business card text -> contact fields, and contact -> vCard 3.0 */
+const CardParser = (() => {
+  const TITLE_WORDS = /\b(ceo|cfo|cto|coo|cmo|cio|md|vp|avp|svp|evp|gm|agm|dgm|president|vice|chairman|chairperson|founder|co-?founder|owner|proprietor|partner|director|manager|mgr|head|lead|leader|officer|executive|exec|engineer|developer|designer|architect|consultant|advisor|adviser|analyst|associate|specialist|coordinator|supervisor|administrator|admin|assistant|secretary|accountant|auditor|advocate|attorney|lawyer|counsel|doctor|surgeon|physician|professor|lecturer|principal|dean|representative|rep|sales|marketing|business development|operations|hr|human resources|finance|procurement|purchase|chartered|trainee|intern|scientist|researcher|editor|photographer|agent|broker|planner|strategist|technician|programmer|tester|officer|incharge|in-charge|controller|superintendent|registrar|commissioner|chief|senior|sr\.|jr\.|junior|deputy|general|regional|national|zonal|area|territory|key account)\b/i;
+  const COMPANY_STRONG = /\b(pvt|private|ltd|limited|llp|inc|incorporated|corp|corporation|co\.|& co|gmbh|plc|llc|l\.l\.c|pte|s\.a\.|ag)\b\.?/i;
+  const COMPANY_WEAK = /\b(technologies|technology|tech|solutions|systems|group|associates|enterprises|enterprise|industries|consultants|consulting|consultancy|services|infra|infrastructure|international|global|labs|studio|studios|bank|hospital|hospitals|clinic|university|college|institute|school|foundation|trust|agency|ventures|capital|realty|realtors|builders|developers|exports|exporters|imports|traders|trading|pharma|pharmaceuticals|motors|automobiles|logistics|media|networks|software|digital|designs|interiors|constructions|construction|engineers|engineering|electricals|electronics|foods|textiles|chemicals|steel|metals|power|energy|insurance|finance|financial|securities|investments|holdings|partners|law firm|chambers|& sons|brothers|bros)\b/i;
+  const ADDR_WORDS = /\b(road|rd|street|st|avenue|ave|lane|ln|marg|nagar|colony|sector|sec|block|plot|floor|flr|fl|building|bldg|tower|towers|complex|plaza|park|phase|near|opp|opposite|behind|main|cross|layout|enclave|vihar|bagh|ganj|chowk|bazar|bazaar|market|estate|industrial|area|suite|ste|unit|apartment|apt|house|h\.?\s?no|flat|wing|po|p\.o|district|dist|taluk|tehsil|village|city|highway|hwy|boulevard|blvd|drive|court|place|square|centre|center|mall|ward|gali|puram|pet|palya|halli|wadi|pur|abad|india|usa|uae|singapore|dubai|delhi|mumbai|bengaluru|bangalore|chennai|kolkata|hyderabad|pune|ahmedabad|noida|gurugram|gurgaon|jaipur|lucknow|chandigarh|kochi|indore|bhopal|nagpur|surat|vadodara|coimbatore|patna|bhubaneswar|ghaziabad|faridabad|thane|navi mumbai)\b/i;
+  const PREFIXES = ['dr', 'mr', 'mrs', 'ms', 'miss', 'er', 'ca', 'cs', 'adv', 'prof', 'shri', 'sri', 'smt', 'capt', 'col', 'ar'];
+  const FREE_MAIL = /^(gmail|yahoo|ymail|outlook|hotmail|live|rediffmail|rediff|icloud|me|aol|proton|protonmail|zoho|gmx|mail)$/i;
+  const STATES = ['andhra pradesh', 'arunachal pradesh', 'assam', 'bihar', 'chhattisgarh', 'goa', 'gujarat', 'haryana', 'himachal pradesh', 'jharkhand', 'karnataka', 'kerala', 'madhya pradesh', 'maharashtra', 'manipur', 'meghalaya', 'mizoram', 'nagaland', 'odisha', 'orissa', 'punjab', 'rajasthan', 'sikkim', 'tamil nadu', 'telangana', 'tripura', 'uttar pradesh', 'uttarakhand', 'west bengal', 'delhi', 'new delhi', 'jammu and kashmir', 'ladakh', 'puducherry', 'chandigarh', 'u.p.', 'up', 'mp', 'ap', 'tn', 'wb', 'hr', 'ka', 'mh'];
+  const CITY_STATES = /^(new delhi|delhi|chandigarh|puducherry|pondicherry)$/i;
+  const COUNTRIES = ['india', 'united states', 'usa', 'u.s.a.', 'united kingdom', 'uk', 'uae', 'united arab emirates', 'singapore', 'australia', 'canada', 'germany', 'france', 'japan', 'china', 'nepal', 'sri lanka', 'bangladesh', 'saudi arabia', 'qatar', 'oman', 'kuwait', 'bahrain', 'malaysia', 'hong kong', 'netherlands', 'switzerland', 'italy', 'spain', 'south africa', 'new zealand'];
+  const TLD = '(?:com|in|co\\.in|net|org|org\\.in|net\\.in|gov\\.in|ac\\.in|edu|gov|io|co|biz|info|ai|app|dev|me|us|uk|co\\.uk|ae|sg|au|com\\.au|ca|de|tech|store|online|xyz|global|world|asia|shop|studio|agency|design|club|live|pro|health|law|solutions|services)';
+  const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+  const WEB_RE = new RegExp('\\b((?:https?:\\/\\/)?(?:www\\.)?[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.' + TLD + '(?:\\/[^\\s,;]*)?)(?![a-z0-9@-])', 'gi');
+
+  const titleCase = s => s.toLowerCase().replace(/(^|[\s\-'.])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  const fixCaps = s => ((s === s.toUpperCase() && /[A-Z]{3}/.test(s)) || (s === s.toLowerCase() && /[a-z]{3}/.test(s)) ? titleCase(s) : s);
+  const digits = s => s.replace(/\D/g, '');
+  const uniq = a => [...new Set(a)];
+
+  function clean(text) {
+    return (text || '')
+      .replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-')
+      .replace(/(\w)\s*[©®]\s*(\w+\.)/g, '$1@$2')           // OCR reads @ as ©
+      .replace(/(\S)\s+@\s*(\S)/g, '$1@$2').replace(/(\S)@\s+(\S)/g, '$1@$2')
+      .replace(/\s*\(\s*at\s*\)\s*/gi, '@')
+      .replace(/w\s*w\s*w\s*[.,]\s*/gi, 'www.')
+      .replace(/(www\.[a-z0-9-]+)\s*[.,]\s*(com|in|net|org|co)\b/gi, '$1.$2');
+  }
+
+  // Split each line into segments where wide gaps or separators sit
+  function segments(text, side) {
+    const out = [];
+    clean(text).split(/\r?\n/).forEach((line, i) => {
+      line.split(/\s{3,}|\s[|•·¦]\s|\s\|\s?|\|/).forEach(seg => {
+        seg = seg.replace(/^[\s\-–_:;,.*•·>|]+|[\s\-_;,*•·|]+$/g, '').replace(/\s{2,}/g, ' ');
+        const alnum = (seg.match(/[a-z0-9]/gi) || []).length;
+        if (alnum >= 2 && alnum / seg.length > 0.45) out.push({ t: seg, line: i, side, used: false });
+      });
+    });
+    return out;
+  }
+
+  function phoneType(label, num) {
+    const l = label.toLowerCase();
+    if (/(fax|\bf\b)/.test(l)) return 'fax';
+    if (/(mob|cell|\bm\b|\bhp\b|whats\s?app|\bwa\b|\bc\b)/.test(l)) return 'cell';
+    if (/(res|home|\bh\b|\br\b)/.test(l)) return 'home';
+    if (/(tel|ph|phone|off|office|\bo\b|\bt\b|\bp\b|land|board|direct|\bd\b|work|\bw\b|tele)/.test(l)) return 'work';
+    const d = digits(num);
+    if (/^(91|0)?[6-9]\d{9}$/.test(d) && !/^0\d{2,4}[2-5]/.test(d)) return 'cell';
+    return 'work';
+  }
+
+  function extractPhones(seg, phones) {
+    let s = seg.t.replace(/(\d)[oO](?=\d)/g, '$10').replace(/(\d)[lI](?=\d)/g, '$11');
+    const re = /(\+?\(?\d[\d\s().\-]{6,}\d)(\s*\/\s*\d{2,}(?:\s?\d+)*)*/g;
+    let m, last = 0, found = false;
+    while ((m = re.exec(s))) {
+      const label = s.slice(last, m.index);
+      const parts = m[0].split(/\s*\/\s*/);
+      let base = parts[0].trim();
+      const bd = digits(base);
+      if (bd.length < 8 || bd.length > 15) { last = m.index + m[0].length; continue; }
+      if (/^\d{4}[-.\/]\d{2}[-.\/]\d{2}$/.test(base)) continue;
+      const type = phoneType(label, base);
+      phones.push({ type, value: base.replace(/\s{2,}/g, ' ') });
+      found = true;
+      parts.slice(1).forEach(p => {
+        const pd = digits(p);
+        if (pd.length >= 8) phones.push({ type, value: p.trim() });
+        else if (pd.length >= 2 && pd.length < bd.length) { // "2345 6789 / 90" -> sibling line
+          const sib = base.slice(0, base.length - p.trim().length) + p.trim();
+          if (digits(sib).length === bd.length) phones.push({ type, value: sib });
+        }
+      });
+      last = m.index + m[0].length;
+    }
+    if (found) {
+      const rest = s.replace(re, '').replace(/\b(tel|ph|phone|mob|mobile|cell|fax|off|office|direct|board|res|m|t|f|p|o|d|w|h|e|whatsapp)\b\.?\s*[:.]?/gi, '').replace(/[+:().,\/\-\s]/g, '');
+      if (rest.length < 3) seg.used = true;
+    }
+  }
+
+  function parseAddress(raw) {
+    let s = raw.replace(/^\s*(regd\.?|registered|corp\.?|corporate|head|branch|works|factory|site|admin\.?)?\s*(office|off\.?)?\s*(address|addr\.?)?\s*[:\-]\s*/i, '').replace(/\s+,/g, ',').replace(/,{2,}/g, ',').trim();
+    const a = { street: s, city: '', region: '', postal: '', country: '' };
+    const low = s.toLowerCase();
+    for (const c of COUNTRIES) {
+      const r = new RegExp('(^|[\\s,.\\-])' + c.replace(/\./g, '\\.') + '\\.?(?=$|[\\s,.\\-])', 'i');
+      if (r.test(low)) { a.country = c.length <= 3 || c === 'u.s.a.' ? c.toUpperCase() : titleCase(c); s = s.replace(r, '$1'); break; }
+    }
+    let pm = s.match(/\b(\d{3})\s?(\d{3})\b(?!.*\b\d{3}\s?\d{3}\b)/) || s.match(/\b\d{5}(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
+    let before = s, after = '';
+    if (pm) {
+      a.postal = pm[1] ? pm[1] + pm[2] : pm[0];
+      before = s.slice(0, pm.index); after = s.slice(pm.index + pm[0].length);
+    }
+    let parts = before.split(',').map(x => x.replace(/[\s\-–.:]+$/g, '').replace(/^[\s\-–.:]+/g, '')).filter(Boolean);
+    const afterParts = after.split(',').map(x => x.replace(/^[\s\-–.:()]+|[\s\-–.:()]+$/g, '')).filter(Boolean);
+    const isState = x => STATES.includes(x.toLowerCase().replace(/\s+/g, ' ').trim());
+    // state after the PIN, e.g. "Mumbai 400001, Maharashtra"
+    afterParts.forEach(x => { if (!a.region && isState(x)) a.region = fixCaps(x); });
+    if (parts.length) {
+      let lastP = parts[parts.length - 1];
+      const st = lastP.match(/^(.*?)[\s,]+([A-Z]{2})$/); // "Austin TX"
+      if (pm && !pm[1] && st) { a.region = st[2]; lastP = st[1]; parts[parts.length - 1] = lastP; }
+      else if (pm && !pm[1] && /^[A-Z]{2}$/.test(lastP) && parts.length > 1) { a.region = lastP; parts.pop(); lastP = parts[parts.length - 1]; }
+      if (CITY_STATES.test(lastP.trim()) && pm) { a.city = fixCaps(lastP.trim()); parts.pop(); lastP = ''; }
+      if (isState(lastP) && !a.region) { a.region = fixCaps(lastP); parts.pop(); lastP = parts[parts.length - 1] || ''; }
+      // "New Delhi - 110001" or "Pune 411001": the last comma chunk is the city when short
+      if (pm && lastP && lastP.split(/\s+/).length <= 3 && !/\d/.test(lastP) && parts.length > 1) {
+        const dash = lastP.split(/\s+-\s+/);
+        a.city = fixCaps(dash[dash.length - 1]);
+        parts.pop();
+      }
+    }
+    if (pm || a.city || a.region) a.street = parts.join(', ');
+    else a.street = s.replace(/[\s,]+$/, '');
+    if (a.region && a.city && a.region.toLowerCase() === a.city.toLowerCase()) a.region = '';
+    return a;
+  }
+
+  function scoreName(seg, emailLocals, segs) {
+    let t = seg.t.replace(/^(name\s*[:\-]\s*)/i, '');
+    if (/\d|@|www|\.com|https?:/i.test(t)) return -99;
+    const words = t.split(/\s+/).filter(Boolean);
+    if (words.length < 1 || words.length > 5 || t.length > 40 || t.length < 3) return -99;
+    if (!/^[A-Za-z.'\-\s]+$/.test(t)) return -99;
+    let sc = 0;
+    if (words.length >= 2 && words.length <= 4) sc += 3;
+    if (words.every(w => /^[A-Z][a-z'\-]+$|^[A-Z]+\.?$|^[A-Z]\.$|^[A-Z][a-z]*\.$/.test(w))) sc += 2;
+    if (COMPANY_STRONG.test(t) || COMPANY_WEAK.test(t)) sc -= 6;
+    if (TITLE_WORDS.test(t)) sc -= 5;
+    if (ADDR_WORDS.test(t)) sc -= 3;
+    const pre = words[0].toLowerCase().replace(/\.$/, '');
+    if (PREFIXES.includes(pre) && words.length > 1) sc += 2;
+    const lw = words.map(w => w.toLowerCase().replace(/[^a-z]/g, '')).filter(w => w.length > 1);
+    emailLocals.forEach(loc => { lw.forEach(w => { if (w.length >= 3 && loc.includes(w)) sc += 3; }); });
+    if (seg.side === 0 && seg.line <= 2) sc += 1;
+    const nb = segs.filter(o => o !== seg && o.side === seg.side && Math.abs(o.line - seg.line) === 1);
+    if (nb.some(o => TITLE_WORDS.test(o.t))) sc += 2;
+    return sc;
+  }
+
+  function splitName(full) {
+    const r = { prefix: '', first: '', middle: '', last: '' };
+    let words = fixCaps(full.replace(/^(name\s*[:\-]\s*)/i, '').trim()).split(/\s+/);
+    if (words.length > 1 && PREFIXES.includes(words[0].toLowerCase().replace(/\.$/, ''))) r.prefix = words.shift();
+    if (words.length === 1) r.first = words[0];
+    else if (words.length === 2) [r.first, r.last] = words;
+    else { r.first = words[0]; r.last = words[words.length - 1]; r.middle = words.slice(1, -1).join(' '); }
+    return r;
+  }
+
+  function parse(frontText, backText) {
+    const segs = [...segments(frontText, 0), ...segments(backText, 1)];
+    const res = { prefix: '', first: '', middle: '', last: '', company: '', title: '', phones: [], emails: [], websites: [], address: { street: '', city: '', region: '', postal: '', country: '' }, notes: '', guessed: {} };
+
+    // Emails and websites
+    segs.forEach(seg => {
+      const em = seg.t.match(EMAIL_RE);
+      let rest = seg.t;
+      if (em) { em.forEach(e => res.emails.push(e.replace(/[.,]$/, '').toLowerCase())); rest = rest.replace(EMAIL_RE, ' '); }
+      const webs = [...rest.matchAll(WEB_RE)].map(m => m[1]).filter(w => /^(https?:|www\.)/i.test(w) || /\//.test(w) || w.split('.').length >= 2 && !/^\d/.test(w) && w.length > 6);
+      webs.forEach(w => res.websites.push(w.replace(/[.,]$/, '')));
+      if (webs.length) rest = rest.replace(WEB_RE, ' ');
+      const left = rest.replace(/\b(e-?mail|email|mail|e|web|website|w|url|visit us at|visit|site|follow us|linkedin)\b\.?\s*[:\-]?/gi, '').replace(/[\s:|,\-]/g, '');
+      if ((em || webs.length) && left.length < 3) seg.used = true;
+      else if (em || webs.length) seg.t = rest.replace(/\b(e-?mail|email|web|website|url)\s*[:\-]?\s*$/i, '').replace(/\s{2,}/g, ' ').trim();
+    });
+    res.emails = uniq(res.emails);
+    res.websites = uniq(res.websites.map(w => w.replace(/^https?:\/\//i, '').toLowerCase()));
+
+    // Phones
+    segs.forEach(seg => { if (!seg.used) extractPhones(seg, res.phones); });
+    const seenP = new Set();
+    res.phones = res.phones.filter(p => { const k = digits(p.value).slice(-10); if (seenP.has(k)) return false; seenP.add(k); return true; });
+
+    // Address: consecutive address-looking segments
+    const isAddr = s => !s.used && (ADDR_WORDS.test(s.t) && (/\d/.test(s.t) || /,/.test(s.t)) || /\b\d{3}\s?\d{3}\b|\b[A-Z]{2}\s+\d{5}(-\d{4})?\b/.test(s.t) && !/^\+?[\d\s\-()]+$/.test(s.t)) && !(TITLE_WORDS.test(s.t) && !/\d/.test(s.t)) || /^(regd|corp|head|branch)?\.?\s*(office|off)?\s*(address|addr)\s*[:\-]/i.test(s.t);
+    const groups = [];
+    segs.forEach((s, i) => {
+      if (!isAddr(s) || COMPANY_STRONG.test(s.t) && !/\d/.test(s.t)) return;
+      const g = groups[groups.length - 1];
+      const prev = segs[i - 1];
+      if (g && prev && g.includes(prev) && prev.side === s.side) g.push(s); else groups.push([s]);
+    });
+    if (groups.length) {
+      groups.sort((a, b) => b.map(x => x.t).join().length - a.map(x => x.t).join().length);
+      const g = groups[0];
+      g.forEach(x => (x.used = true));
+      res.address = parseAddress(g.map(x => x.t).join(', '));
+      groups.slice(1).forEach(o => { res.notes += (res.notes ? '\n' : '') + 'Other address: ' + o.map(x => x.t).join(', '); o.forEach(x => (x.used = true)); });
+    }
+
+    // Name
+    const locals = res.emails.map(e => e.split('@')[0].toLowerCase());
+    let best = null, bestSc = 2;
+    segs.forEach(seg => { if (seg.used) return; const sc = scoreName(seg, locals, segs); if (sc > bestSc) { bestSc = sc; best = seg; } });
+    if (best) { Object.assign(res, splitName(best.t)); best.used = true; }
+
+    // Title: title-like segment, closest to the name
+    const titles = segs.filter(s => !s.used && TITLE_WORDS.test(s.t) && !/@|www|\d{5}/.test(s.t) && s.t.length < 60 && !COMPANY_STRONG.test(s.t));
+    if (titles.length) {
+      titles.sort((a, b) => (best ? Math.abs(a.line - best.line) + (a.side !== best.side) * 9 : a.line) - (best ? Math.abs(b.line - best.line) + (b.side !== best.side) * 9 : b.line));
+      const t1 = titles[0];
+      t1.used = true;
+      let title = fixCaps(t1.t.replace(/^(designation|title)\s*[:\-]\s*/i, ''));
+      const t2 = titles.find(s => s !== t1 && s.side === t1.side && s.line === t1.line + 1);
+      if (t2) { title += ', ' + fixCaps(t2.t); t2.used = true; }
+      res.title = title;
+    }
+
+    // Company
+    let comp = null, compSc = 0;
+    segs.forEach(seg => {
+      if (seg.used || /@|^www/i.test(seg.t) || seg.t.length > 70) return;
+      let sc = 0;
+      if (COMPANY_STRONG.test(seg.t)) sc += 5;
+      if (COMPANY_WEAK.test(seg.t)) sc += 3;
+      if (sc && seg.t === seg.t.toUpperCase()) sc += 1;
+      if (/\d{4,}/.test(seg.t)) sc -= 4;
+      if (sc > compSc) { compSc = sc; comp = seg; }
+    });
+    if (comp) { res.company = comp.t.replace(/^(company|firm)\s*[:\-]\s*/i, ''); comp.used = true; }
+    else {
+      const dom = (res.websites[0] || '').replace(/^www\./, '').split(/[./]/)[0] || (res.emails.map(e => e.split('@')[1].split('.')[0]).find(d => !FREE_MAIL.test(d)) || '');
+      const person = (res.first + res.last).toLowerCase();
+      if (dom && !(person.length > 4 && dom.toLowerCase().replace(/[^a-z]/g, '').includes(person))) { res.company = titleCase(dom.replace(/-/g, ' ')); res.guessed.company = true; }
+    }
+
+    // Name fallback from email local part like "rahul.sharma"
+    if (!res.first && locals.length) {
+      const loc = locals.find(l => /^[a-z]{2,}[._][a-z]{2,}$/.test(l));
+      if (loc) { Object.assign(res, splitName(titleCase(loc.replace(/[._]/g, ' ')))); res.guessed.name = true; }
+    }
+
+    // Everything left goes to notes
+    const byLine = new Map();
+    segs.filter(s => !s.used && s.t.replace(/[^a-z]/gi, '').length >= 2 && !/^(regd\.?|registered|corp\.?|corporate|head|branch|works|admin\.?)?\s*(office|off\.?)?\s*(address|addr\.?)?\s*:?$/i.test(s.t)).forEach(s => { const k = s.side + ':' + s.line; byLine.set(k, (byLine.has(k) ? byLine.get(k) + ' | ' : '') + s.t); });
+    const leftover = uniq([...byLine.values()]);
+    if (leftover.length) res.notes = leftover.join('\n') + (res.notes ? '\n' + res.notes : '');
+    return res;
+  }
+
+  // ---------- vCard 3.0 ----------
+  const esc = s => String(s || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  function fold(line) {
+    const bytes = new TextEncoder().encode(line);
+    if (bytes.length <= 75) return line;
+    const out = []; let cur = '', curLen = 0, limit = 75;
+    for (const ch of line) {
+      const n = new TextEncoder().encode(ch).length;
+      if (curLen + n > limit) { out.push(cur); cur = ''; curLen = 0; limit = 74; }
+      cur += ch; curLen += n;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  }
+  function toVCard(c, photoB64) {
+    const fn = [c.prefix, c.first, c.middle, c.last].filter(Boolean).join(' ').trim() || c.company || 'New contact';
+    const L = ['BEGIN:VCARD', 'VERSION:3.0',
+      `N:${esc(c.last)};${esc(c.first)};${esc(c.middle)};${esc(c.prefix)};`,
+      `FN:${esc(fn)}`];
+    if (c.company) L.push(`ORG:${esc(c.company)}`);
+    if (c.title) L.push(`TITLE:${esc(c.title)}`);
+    const tmap = { cell: 'CELL,VOICE', work: 'WORK,VOICE', home: 'HOME,VOICE', fax: 'WORK,FAX', other: 'VOICE' };
+    (c.phones || []).filter(p => p.value.trim()).forEach((p, i) => L.push(`TEL;TYPE=${tmap[p.type] || 'VOICE'}${i === 0 ? ',PREF' : ''}:${p.value.trim()}`));
+    (c.emails || []).filter(Boolean).forEach((e, i) => L.push(`EMAIL;TYPE=INTERNET,WORK${i === 0 ? ',PREF' : ''}:${e.trim()}`));
+    (c.websites || []).filter(Boolean).forEach(w => L.push(`URL;TYPE=WORK:${/^https?:/i.test(w) ? w : 'https://' + w}`));
+    const a = c.address || {};
+    if (a.street || a.city || a.region || a.postal || a.country) L.push(`ADR;TYPE=WORK:;;${esc(a.street)};${esc(a.city)};${esc(a.region)};${esc(a.postal)};${esc(a.country)}`);
+    if (c.notes) L.push(`NOTE:${esc(c.notes)}`);
+    if (photoB64) L.push(`PHOTO;ENCODING=b;TYPE=JPEG:${photoB64}`);
+    L.push(`REV:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`);
+    L.push('END:VCARD');
+    return L.map(fold).join('\r\n') + '\r\n';
+  }
+
+  return { parse, toVCard, fullName: c => [c.prefix, c.first, c.middle, c.last].filter(Boolean).join(' ') };
+})();
+if (typeof module !== 'undefined') module.exports = CardParser;
+
+</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+const KEY = 'cardscan.history.v1';
+const sides = [{ file: null, rot: 0, manual: false }, { file: null, rot: 0, manual: false }];
+const ua = navigator.userAgent;
+const detected = (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) ? 'ios' : /Android/i.test(ua) ? 'android' : 'other';
+const LABEL = { ios: 'Save to iPhone Contacts', android: 'Save to Android Contacts', other: 'Download contact (.vcf)' };
+const HELP = {
+  ios: 'iPhone shows the contact card: tap Create New Contact. If Safari asks about a download instead, tap View (or Download, then open it from the downloads arrow in the address bar) and tap Create New Contact.',
+  android: 'The contact file downloads. Tap Open in the download message, or open it from Files > Downloads, and pick Contacts to import it.',
+  other: 'A .vcf contact file downloads. Import it into your phone, Google Contacts, Outlook or Apple Contacts.'
+};
+let platform = detected;
+const setPlatform = p => { platform = p; $('#plat').value = p; $('#save').textContent = LABEL[p]; $('#help').textContent = HELP[p]; };
+$('#detected').textContent = detected === 'other' ? '' : 'detected automatically';
+$('#plat').addEventListener('change', e => setPlatform(e.target.value));
+setPlatform(detected);
+
+/* ---------- photos ---------- */
+function loadImg(file) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('That photo could not be opened. Try a JPEG or PNG photo.')); };
+    im.src = u;
+  });
+}
+function prep(img, rot, long = 2000, enhance = true) {
+  const w0 = img.naturalWidth, h0 = img.naturalHeight;
+  const sc = Math.min(2.5, long / Math.max(w0, h0));
+  const w = Math.round(w0 * sc), h = Math.round(h0 * sc);
+  const r = ((rot % 360) + 360) % 360, swap = r === 90 || r === 270;
+  const c = document.createElement('canvas');
+  c.width = swap ? h : w; c.height = swap ? w : h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2); x.rotate(r * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  if (enhance) {
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data, hist = new Uint32Array(256);
+    let sum = 0;
+    for (let i = 0; i < p.length; i += 4) { const g = (p[i] * 299 + p[i + 1] * 587 + p[i + 2] * 114) / 1000 | 0; p[i] = g; hist[g]++; sum += g; }
+    const n = p.length / 4, mean = sum / n;
+    let lo = 0, hi = 255, acc = 0;
+    while (lo < 255 && (acc += hist[lo]) < n * 0.02) lo++;
+    acc = 0; while (hi > 0 && (acc += hist[hi]) < n * 0.02) hi--;
+    const span = Math.max(1, hi - lo), inv = mean < 100;
+    for (let i = 0; i < p.length; i += 4) {
+      let g = (p[i] - lo) * 255 / span; g = g < 0 ? 0 : g > 255 ? 255 : g;
+      if (inv) g = 255 - g;
+      p[i] = p[i + 1] = p[i + 2] = g;
+    }
+    x.putImageData(d, 0, 0);
+  }
+  return c;
+}
+async function thumb(i) {
+  const s = sides[i], slot = $$('.slot')[i], img = slot.querySelector('img');
+  slot.classList.toggle('has', !!s.file);
+  if (!s.file) { img.removeAttribute('src'); return; }
+  try { img.src = prep(await loadImg(s.file), s.rot, 900, false).toDataURL('image/jpeg', .8); }
+  catch (e) { say(e.message, 'err'); }
+}
+$$('.slot').forEach((slot, i) => {
+  slot.querySelector('input').addEventListener('change', e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    Object.assign(sides[i], { file: f, rot: 0, manual: false });
+    thumb(i); $('#scan').disabled = !sides[0].file && !sides[1].file;
+    getWorker().catch(() => {}); // start downloading the reader early
+  });
+  slot.addEventListener('click', e => {
+    const act = e.target.dataset && e.target.dataset.act;
+    if (act === 'rot') { sides[i].rot = (sides[i].rot + 90) % 360; sides[i].manual = true; thumb(i); }
+    if (act === 'del') { Object.assign(sides[i], { file: null, rot: 0, manual: false }); thumb(i); $('#scan').disabled = !sides[0].file && !sides[1].file; }
+  });
+});
+
+/* ---------- OCR ---------- */
+let workerP = null, phase = { a: 0, b: 1 };
+const prog = (v, m) => { $('#fill').style.width = Math.round(v * 100) + '%'; if (m) $('#pmsg').textContent = m; };
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not download the text reader. Check your internet connection and try again.')); document.head.appendChild(s); });
+}
+function getWorker() {
+  if (!workerP) workerP = (async () => {
+    if (!window.Tesseract) await loadScript(TESS);
+    const w = await Tesseract.createWorker('eng', 1, {
+      logger: m => { if (m.status === 'recognizing text') prog(phase.a + (phase.b - phase.a) * m.progress); }
+    });
+    await w.setParameters({ tessedit_pageseg_mode: '3', preserve_interword_spaces: '1' });
+    return w;
+  })().catch(e => { workerP = null; throw e; });
+  return workerP;
+}
+async function readSide(i, label) {
+  const s = sides[i], img = await loadImg(s.file), w = await getWorker();
+  const tries = [s.rot];
+  let best = null;
+  for (let k = 0; k < tries.length; k++) {
+    prog(phase.a, k ? `Reading ${label}, trying another angle…` : `Reading ${label}…`);
+    const { data } = await w.recognize(prep(img, tries[k]));
+    const conf = data.confidence || 0, len = (data.text || '').replace(/\s/g, '').length;
+    if (!best || conf * Math.min(1, len / 40) > best.score) best = { text: data.text || '', score: conf * Math.min(1, len / 40), rot: tries[k] };
+    if (k === 0 && conf < 55 && !s.manual) tries.push(s.rot + 90, s.rot + 270);
+    if (best.score >= 70) break;
+  }
+  if (best.rot % 360 !== s.rot) { s.rot = best.rot % 360; thumb(i); }
+  return best.text;
+}
+$('#scan').addEventListener('click', async () => {
+  const btn = $('#scan'); btn.disabled = true; $('#prog').classList.add('on'); say('');
+  try {
+    prog(.03, 'Loading the text reader…');
+    await getWorker();
+    const jobs = [0, 1].filter(i => sides[i].file), texts = ['', ''];
+    for (let j = 0; j < jobs.length; j++) {
+      phase = { a: .1 + .9 * j / jobs.length, b: .1 + .9 * (j + 1) / jobs.length };
+      texts[jobs[j]] = await readSide(jobs[j], jobs[j] ? 'the back' : 'the front');
+    }
+    prog(1, 'Done. Check the details below.');
+    $('#rawF').value = texts[0].trim(); $('#rawB').value = texts[1].trim();
+    const c = CardParser.parse(texts[0], texts[1]);
+    fill(c);
+    if (!c.first && !c.company && !c.phones.length && !c.emails.length) say('Very little text was found. Try a sharper, closer photo, or use Rotate if the card is sideways.', 'err');
+    showForm();
+  } catch (e) {
+    prog(0, e.message || 'Something went wrong while reading the card.');
+  } finally { btn.disabled = !sides[0].file && !sides[1].file; }
+});
+
+/* ---------- form ---------- */
+const PT = [['cell', 'Mobile'], ['work', 'Work'], ['home', 'Home'], ['fax', 'Fax'], ['other', 'Other']];
+function addRow(kind, val = '', type = 'cell') {
+  const box = $('#' + kind), row = document.createElement('div');
+  row.className = kind === 'phones' ? 'row' : 'row one';
+  if (kind === 'phones') {
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Phone type');
+    PT.forEach(([v, t]) => sel.add(new Option(t, v))); sel.value = type; row.append(sel);
+  }
+  const inp = document.createElement('input');
+  inp.type = kind === 'phones' ? 'tel' : kind === 'emails' ? 'email' : 'url';
+  inp.setAttribute('aria-label', kind === 'phones' ? 'Phone number' : kind === 'emails' ? 'Email address' : 'Website');
+  inp.autocapitalize = 'off'; inp.value = val;
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove');
+  x.onclick = () => row.remove();
+  row.append(inp, x); box.append(row);
+  return inp;
+}
+$$('[data-add]').forEach(b => b.addEventListener('click', () => addRow(b.dataset.add).focus()));
+const F = ['prefix', 'first', 'middle', 'last', 'company', 'title', 'notes'], A = ['street', 'city', 'region', 'postal', 'country'];
+function fill(c) {
+  F.forEach(k => $('#' + k).value = c[k] || '');
+  A.forEach(k => $('#' + k).value = (c.address || {})[k] || '');
+  ['phones', 'emails', 'websites'].forEach(k => $('#' + k).innerHTML = '');
+  (c.phones || []).forEach(p => addRow('phones', p.value, p.type));
+  (c.emails || []).forEach(e => addRow('emails', e));
+  (c.websites || []).forEach(w => addRow('websites', w));
+  if (!(c.phones || []).length) addRow('phones');
+  if (!(c.emails || []).length) addRow('emails');
+  const g = c.guessed || {};
+  $('#gName').textContent = g.name ? '(guessed from email)' : '';
+  $('#gComp').textContent = g.company ? '(guessed from web address)' : '';
+}
+function read() {
+  const c = { address: {} };
+  F.forEach(k => c[k] = $('#' + k).value.trim());
+  A.forEach(k => c.address[k] = $('#' + k).value.trim());
+  c.phones = $$('#phones .row').map(r => ({ type: r.querySelector('select').value, value: r.querySelector('input').value.trim() })).filter(p => p.value);
+  c.emails = $$('#emails input').map(i => i.value.trim()).filter(Boolean);
+  c.websites = $$('#websites input').map(i => i.value.trim()).filter(Boolean);
+  return c;
+}
+function showForm() { $('#form').hidden = false; say(''); $('#form').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+$('#manual').addEventListener('click', () => { fill({}); $('#rawF').value = $('#rawB').value = ''; showForm(); setTimeout(() => $('#first').focus(), 300); });
+$('#reparse').addEventListener('click', () => { fill(CardParser.parse($('#rawF').value, $('#rawB').value)); say('Fields filled again from the text.', 'ok'); });
+function say(t, cls) { const m = $('#msg'); m.textContent = t; m.className = 'msg' + (cls ? ' ' + cls : ''); }
+
+/* ---------- save ---------- */
+const fname = c => ((CardParser.fullName(c) || c.company || 'contact').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 60) || 'contact') + '.vcf';
+async function photo() {
+  if (!$('#usePhoto').checked || !sides[0].file) return '';
+  const src = prep(await loadImg(sides[0].file), sides[0].rot, 600, false), c = document.createElement('canvas');
+  c.width = c.height = 480;
+  const x = c.getContext('2d'), s = 480 / Math.max(src.width, src.height);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 480, 480);
+  x.drawImage(src, (480 - src.width * s) / 2, (480 - src.height * s) / 2, src.width * s, src.height * s);
+  return c.toDataURL('image/jpeg', .8).split(',')[1];
+}
+function download(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/vcard;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function valid(c) {
+  if (CardParser.fullName(c) || c.company || c.phones.length || c.emails.length) return true;
+  say('Add at least a name, company, phone or email before saving.', 'err'); return false;
+}
+$('#save').addEventListener('click', async () => {
+  const c = read(); if (!valid(c)) return;
+  try {
+    const vcf = CardParser.toVCard(c, await photo());
+    download(vcf, fname(c));
+    remember(c);
+    say(platform === 'other' ? 'Contact file downloaded.' : 'Contact sent to your phone. Finish on the screen that opens.', 'ok');
+  } catch (e) { say('Could not create the contact: ' + e.message, 'err'); }
+});
+const probe = (() => { try { return new File(['BEGIN:VCARD\r\nEND:VCARD'], 'a.vcf', { type: 'text/vcard' }); } catch (e) { return null; } })();
+if (probe && navigator.canShare && navigator.canShare({ files: [probe] })) $('#share').hidden = false;
+$('#share').addEventListener('click', async () => {
+  const c = read(); if (!valid(c)) return;
+  try {
+    const f = new File([CardParser.toVCard(c, await photo())], fname(c), { type: 'text/vcard' });
+    await navigator.share({ files: [f], title: CardParser.fullName(c) || c.company });
+    remember(c);
+  } catch (e) { if (e.name !== 'AbortError') say('Sharing did not work here. Use the Save button instead.', 'err'); }
+});
+$('#copy').addEventListener('click', async () => {
+  const c = read(), a = c.address;
+  const t = [CardParser.fullName(c), c.title, c.company, ...c.phones.map(p => (PT.find(x => x[0] === p.type) || ['', 'Phone'])[1] + ': ' + p.value), ...c.emails, ...c.websites, [a.street, a.city, a.region, a.postal, a.country].filter(Boolean).join(', '), c.notes].filter(Boolean).join('\n');
+  try { await navigator.clipboard.writeText(t); say('Copied.', 'ok'); } catch (e) { say('Copy is blocked in this browser.', 'err'); }
+});
+$('#next').addEventListener('click', () => {
+  [0, 1].forEach(i => { Object.assign(sides[i], { file: null, rot: 0, manual: false }); thumb(i); });
+  $('#scan').disabled = true; $('#prog').classList.remove('on'); $('#form').hidden = true; $('#usePhoto').checked = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+/* ---------- history ---------- */
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+const store = h => { try { localStorage.setItem(KEY, JSON.stringify(h.slice(0, 200))); } catch (e) {} };
+function remember(c) {
+  const h = load(), id = (CardParser.fullName(c) + '|' + (c.phones[0] || {}).value + '|' + (c.emails[0] || '')).toLowerCase();
+  store([{ id, at: Date.now(), c }, ...h.filter(x => x.id !== id)]); drawHist();
+}
+function drawHist() {
+  const h = load(), ul = $('#hist'); ul.innerHTML = '';
+  $('#histEmpty').hidden = !!h.length; $('#histBtns').hidden = !h.length;
+  h.forEach((x, i) => {
+    const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('span'), co = document.createElement('span'), t = document.createElement('time');
+    b.type = 'button'; b.className = 'open'; n.className = 'n'; co.className = 'c';
+    n.textContent = CardParser.fullName(x.c) || x.c.company || (x.c.phones[0] || {}).value || 'Contact';
+    co.textContent = [x.c.title, CardParser.fullName(x.c) ? x.c.company : ''].filter(Boolean).join(', ');
+    t.textContent = new Date(x.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    b.append(n, co); b.onclick = () => { fill(x.c); $('#rawF').value = $('#rawB').value = ''; showForm(); };
+    li.append(b, t); ul.append(li);
+  });
+}
+$('#exportAll').addEventListener('click', () => {
+  const h = load(); if (!h.length) return;
+  const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  download(h.map(x => CardParser.toVCard(x.c)).join(''), `contacts ${day}.vcf`);
+});
+let clearArm = 0;
+$('#clearAll').addEventListener('click', e => {
+  if (Date.now() - clearArm > 4000) { clearArm = Date.now(); e.target.textContent = 'Tap again to clear'; setTimeout(() => e.target.textContent = 'Clear list', 4000); return; }
+  store([]); drawHist(); e.target.textContent = 'Clear list';
+});
+drawHist();
+}
+</script>
+</body>
+</html>
